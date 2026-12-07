@@ -20,6 +20,7 @@ interface TerminalModule {
 interface AcodeCommand {
   name: string;
   description: string;
+  requiresView?: boolean;
   exec: (view?: unknown, args?: unknown) => void | Promise<void>;
 }
 interface CommandApi {
@@ -33,6 +34,7 @@ interface CommandsModule {
 }
 interface AcodeModule {
   require: (module: string) => unknown;
+  addIcon?: (name: string, src: string) => void;
   addCommand?: (cmd: AcodeCommand) => void;
   removeCommand?: (name: string) => void;
   toast?: (message: string, duration?: number) => void;
@@ -62,8 +64,10 @@ class NgrokPlugin {
   private autoInstalled = false;
   private commandApi: CommandApi | null = null;
   private registeredCommands: AcodeCommand[] = [];
+  private baseUrl = '';
 
-  async init(firstInit = false): Promise<void> {
+  async init(baseUrl: string, firstInit = false): Promise<void> {
+    this.baseUrl = baseUrl.endsWith('/') ? baseUrl : baseUrl + '/';
     const win = window as Window & { acode?: AcodeModule; editorManager?: { isCodeMirror: boolean; editor?: { commands: { addCommand: (cmd: AcodeCommand) => void; removeCommand: (name: string) => void } } } };
     acode = win.acode as AcodeModule;
     editorManager = win.editorManager as { isCodeMirror: boolean; editor?: { commands: { addCommand: (cmd: AcodeCommand) => void; removeCommand: (name: string) => void } } };
@@ -75,73 +79,98 @@ class NgrokPlugin {
     toast = acode.require('toast') as ((message: string, duration?: number) => void) | undefined;
 
     this.registerCommands();
+    this.setupSideButton();
 
     if (firstInit) {
       await this.autoInstall();
     }
   }
 
-  /** Resolve the command API once and reuse it for both registration and removal. */
-  private getCommands(): CommandApi | null {
+  /**
+   * Resolve add/remove independently so a build that exposes addCommand but not
+   * removeCommand still registers commands into the palette registry.
+   */
+  private getCommands(): CommandApi {
     if (this.commandApi) return this.commandApi;
+
+    let add: ((cmd: AcodeCommand) => void) | null = null;
+    let remove: ((name: string) => void) | null = null;
 
     try {
       const cmds = acode.require('commands') as CommandsModule | null | undefined;
-      if (cmds && typeof cmds.addCommand === 'function' && typeof cmds.removeCommand === 'function') {
-        this.commandApi = {
-          add: (cmd) => cmds.addCommand!(cmd),
-          remove: (name) => cmds.removeCommand!(name),
-        };
-        return this.commandApi;
-      }
-      if (cmds?.registry && typeof cmds.registry.add === 'function') {
-        this.commandApi = {
-          add: (cmd) => cmds.registry!.add(cmd),
-          remove: (name) => cmds.registry!.remove(name),
-        };
-        return this.commandApi;
+      if (cmds) {
+        if (typeof cmds.addCommand === 'function') add = (cmd) => cmds.addCommand!(cmd);
+        else if (cmds.registry && typeof cmds.registry.add === 'function') {
+          add = (cmd) => cmds.registry!.add(cmd);
+        }
+        if (typeof cmds.removeCommand === 'function') remove = (name) => cmds.removeCommand!(name);
+        else if (cmds.registry && typeof cmds.registry.remove === 'function') {
+          remove = (name) => cmds.registry!.remove(name);
+        }
       }
     } catch { /* fall through */ }
 
     try {
-      if (typeof acode.addCommand === 'function' && typeof acode.removeCommand === 'function') {
-        this.commandApi = {
-          add: (cmd) => acode.addCommand!(cmd),
-          remove: (name) => acode.removeCommand!(name),
-        };
-        return this.commandApi;
+      if (!add && typeof acode.addCommand === 'function') add = (cmd) => acode.addCommand!(cmd);
+      if (!remove && typeof acode.removeCommand === 'function') {
+        remove = (name) => acode.removeCommand!(name);
       }
     } catch { /* fall through */ }
 
     const editorCommands = editorManager?.editor?.commands;
-    if (editorCommands && typeof editorCommands.addCommand === 'function') {
-      this.commandApi = {
-        add: (cmd) => editorCommands.addCommand(cmd),
-        remove: (name) => editorCommands.removeCommand(name),
-      };
-      return this.commandApi;
+    if (editorCommands) {
+      if (!add && typeof editorCommands.addCommand === 'function') {
+        add = (cmd) => editorCommands.addCommand(cmd);
+      }
+      if (!remove && typeof editorCommands.removeCommand === 'function') {
+        remove = (name) => editorCommands.removeCommand(name);
+      }
     }
 
-    return null;
+    this.commandApi = {
+      add: add ?? (() => console.warn('Ngrok: no command registration API available')),
+      remove: remove ?? (() => {}),
+    };
+    return this.commandApi;
   }
 
   registerCommands(): void {
     const commands = this.getCommands();
-    if (!commands) return;
 
+    // requiresView: false keeps these terminal commands available from the
+    // palette even when no file/editor is open.
     this.registeredCommands = [
-      { name: 'ngrok-install', description: 'Ngrok: Install', exec: () => this.installNgrok() },
-      { name: 'ngrok-run', description: 'Ngrok: Run Tunnel', exec: () => this.runNgrok() },
-      { name: 'ngrok-version', description: 'Ngrok: Check Version', exec: () => this.checkVersion() },
-      { name: 'ngrok-config', description: 'Ngrok: Configure Authtoken', exec: () => this.configureNgrok() },
-      { name: 'ngrok-uninstall', description: 'Ngrok: Uninstall', exec: () => this.uninstallNgrok() },
-      { name: 'ngrok-update', description: 'Ngrok: Update Ngrok', exec: () => this.updateNgrok() },
-      { name: 'ngrok-menu', description: 'Ngrok: Show Menu', exec: () => this.showNgrokMenu() },
+      { name: 'ngrok-install', description: 'Ngrok: Install', requiresView: false, exec: () => this.installNgrok() },
+      { name: 'ngrok-run', description: 'Ngrok: Run Tunnel', requiresView: false, exec: () => this.runNgrok() },
+      { name: 'ngrok-version', description: 'Ngrok: Check Version', requiresView: false, exec: () => this.checkVersion() },
+      { name: 'ngrok-config', description: 'Ngrok: Configure Authtoken', requiresView: false, exec: () => this.configureNgrok() },
+      { name: 'ngrok-uninstall', description: 'Ngrok: Uninstall', requiresView: false, exec: () => this.uninstallNgrok() },
+      { name: 'ngrok-update', description: 'Ngrok: Update Ngrok', requiresView: false, exec: () => this.updateNgrok() },
+      { name: 'ngrok-menu', description: 'Ngrok: Show Menu', requiresView: false, exec: () => this.showNgrokMenu() },
     ];
 
     try {
       this.registeredCommands.forEach(cmd => commands.add(cmd));
     } catch (e) { console.error('Ngrok: command registration failed', e); }
+  }
+
+  private setupSideButton(): void {
+    try {
+      const iconName = 'ngrok-icon';
+      if (typeof acode.addIcon === 'function') {
+        acode.addIcon(iconName, `${this.baseUrl}icon.png`);
+      }
+
+      const SideButton = acode.require('sideButton') as (options: SideButtonOptions) => SideButton;
+      this.sideBtn = SideButton({
+        text: 'Ngrok',
+        icon: iconName,
+        onclick: () => this.showNgrokMenu(),
+        backgroundColor: '#4CAF50',
+        textColor: '#fff',
+      });
+      this.sideBtn.show();
+    } catch (e) { console.error('Ngrok: side button failed', e); }
   }
 
   async showNgrokMenu() {
@@ -265,8 +294,8 @@ class NgrokPlugin {
 
 if ((window as Window & { acode?: AcodeModule }).acode) {
   const ngrokPlugin = new NgrokPlugin();
-  acode.setPluginInit(plugin.id, async (_baseUrl: string, $page: unknown, { cacheFileUrl, cacheFile, firstInit }: { cacheFileUrl: string; cacheFile: unknown; firstInit: boolean }) => {
-    ngrokPlugin.init(firstInit);
+  acode.setPluginInit(plugin.id, async (baseUrl: string, $page: unknown, { cacheFileUrl, cacheFile, firstInit }: { cacheFileUrl: string; cacheFile: unknown; firstInit: boolean }) => {
+    ngrokPlugin.init(baseUrl, firstInit);
   });
   acode.setPluginUnmount(plugin.id, () => ngrokPlugin.destroy());
 }

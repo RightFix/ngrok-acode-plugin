@@ -1,5 +1,11 @@
 # Changelogs
 
+## [2.0.3] - Side button and palette commands
+
+- Added a green "Ngrok" side button that opens the ngrok menu.
+- Register commands even when only `addCommand` is exposed (add/remove resolved independently).
+- Set `requiresView: false` on all palette commands so they work with no file open.
+
 ## [2.0.2] - Command API and latest agent
 
 - Resolve the command API once and reuse it for registration and removal, so commands cannot leak on unmount.
