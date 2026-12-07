@@ -1,6 +1,6 @@
 {
   "name": "ngrok-acode",
-  "version": "2.0.4",
+  "version": "2.0.5",
   "description": "Install and manage ngrok on Acode mobile editor",
   "main": "src/main.ts",
   "repository": "https://github.com/RightFix/ngrok-acode.git",

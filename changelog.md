@@ -1,5 +1,10 @@
 # Changelogs
 
+## [2.0.5] - Side button parity with Tmux
+
+- Side button now uses the same simple `acode.require('sideButton')` implementation as the Tmux plugin (no icon registration or DOM fallback).
+- Side button is created before any module requires; a missing `alert`/`prompt`/`confirm`/`select`/`terminal`/`toast` module can no longer suppress it.
+
 ## [2.0.4] - Side button fix
 
 - Icon registration no longer aborts side button creation; falls back to the built-in `public` icon.

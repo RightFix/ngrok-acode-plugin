@@ -64,22 +64,24 @@ class NgrokPlugin {
   private autoInstalled = false;
   private commandApi: CommandApi | null = null;
   private registeredCommands: AcodeCommand[] = [];
-  private baseUrl = '';
 
-  async init(baseUrl: string, firstInit = false): Promise<void> {
-    this.baseUrl = String(baseUrl || '').replace(/\/+$/, '') + '/';
+  async init(_baseUrl: string, firstInit = false): Promise<void> {
     const win = window as Window & { acode?: AcodeModule; editorManager?: { isCodeMirror: boolean; editor?: { commands: { addCommand: (cmd: AcodeCommand) => void; removeCommand: (name: string) => void } } } };
     acode = win.acode as AcodeModule;
     editorManager = win.editorManager as { isCodeMirror: boolean; editor?: { commands: { addCommand: (cmd: AcodeCommand) => void; removeCommand: (name: string) => void } } };
-    alert = acode.require('alert') as AcodeAlert;
-    prompt = acode.require('prompt') as AcodePrompt;
-    confirm = acode.require('confirm') as AcodeConfirm;
-    select = acode.require('select') as AcodeSelect;
-    terminal = acode.require('terminal') as TerminalModule;
-    toast = acode.require('toast') as ((message: string, duration?: number) => void) | undefined;
+
+    // Same order as the Tmux plugin: create the side button before requiring
+    // dialogs/terminal, so a missing optional module can never suppress it.
+    this.setupSideButton();
+
+    try { alert = acode.require('alert') as AcodeAlert; } catch { /* optional */ }
+    try { prompt = acode.require('prompt') as AcodePrompt; } catch { /* optional */ }
+    try { confirm = acode.require('confirm') as AcodeConfirm; } catch { /* optional */ }
+    try { select = acode.require('select') as AcodeSelect; } catch { /* optional */ }
+    try { terminal = acode.require('terminal') as TerminalModule; } catch { /* optional */ }
+    try { toast = acode.require('toast') as ((message: string, duration?: number) => void) | undefined; } catch { toast = undefined; }
 
     this.registerCommands();
-    this.setupSideButton();
 
     if (firstInit) {
       await this.autoInstall();
@@ -155,47 +157,24 @@ class NgrokPlugin {
   }
 
   private setupSideButton(): void {
-    // Icon registration must not prevent the button from being created.
-    let icon = 'public';
-    try {
-      if (typeof acode.addIcon === 'function') {
-        acode.addIcon('ngrok-icon', `${this.baseUrl}icon.png`);
-        icon = 'ngrok-icon';
-      }
-    } catch (e) { console.warn('Ngrok: icon registration failed, using fallback', e); }
+    // Mirrors the Tmux plugin's working implementation.
+    const SideButton = acode.require('sideButton') as (options: {
+      text: string;
+      icon: string;
+      onclick: () => void | Promise<void>;
+      backgroundColor?: string;
+      textColor?: string;
+    }) => { show: () => void; hide: () => void };
 
-    try {
-      const SideButton = acode.require('sideButton') as ((options: SideButtonOptions) => SideButton) | undefined;
-      if (typeof SideButton !== 'function') throw new Error('sideButton module unavailable');
-      this.sideBtn = SideButton({
-        text: 'Ngrok',
-        icon,
-        onclick: () => this.showNgrokMenu(),
-        backgroundColor: '#4CAF50',
-        textColor: '#fff',
-      });
-      this.sideBtn.show();
-    } catch (e) {
-      console.error('Ngrok: side button failed, using DOM fallback', e);
-      this.setupSideButtonFallback(icon);
-    }
-  }
+    this.sideBtn = SideButton({
+      text: 'Ngrok',
+      icon: 'ngrok-icon',
+      onclick: () => this.showNgrokMenu(),
+      backgroundColor: '#4CAF50',
+      textColor: '#fff',
+    });
 
-  private setupSideButtonFallback(icon: string): void {
-    try {
-      const container = document.querySelector('.side-buttons') || document.querySelector('#root') || document.body;
-      const button = document.createElement('button');
-      button.className = 'side-button';
-      button.style.backgroundColor = '#4CAF50';
-      button.style.color = '#fff';
-      button.innerHTML = `<span class="icon ${icon}"></span><span>Ngrok</span>`;
-      button.onclick = () => this.showNgrokMenu();
-      container.appendChild(button);
-      this.sideBtn = {
-        show: () => container.appendChild(button),
-        hide: () => button.remove(),
-      };
-    } catch (e) { console.error('Ngrok: side button fallback failed', e); }
+    this.sideBtn.show();
   }
 
   async showNgrokMenu() {
