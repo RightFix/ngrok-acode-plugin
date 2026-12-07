@@ -67,7 +67,7 @@ class NgrokPlugin {
   private baseUrl = '';
 
   async init(baseUrl: string, firstInit = false): Promise<void> {
-    this.baseUrl = baseUrl.endsWith('/') ? baseUrl : baseUrl + '/';
+    this.baseUrl = String(baseUrl || '').replace(/\/+$/, '') + '/';
     const win = window as Window & { acode?: AcodeModule; editorManager?: { isCodeMirror: boolean; editor?: { commands: { addCommand: (cmd: AcodeCommand) => void; removeCommand: (name: string) => void } } } };
     acode = win.acode as AcodeModule;
     editorManager = win.editorManager as { isCodeMirror: boolean; editor?: { commands: { addCommand: (cmd: AcodeCommand) => void; removeCommand: (name: string) => void } } };
@@ -155,22 +155,47 @@ class NgrokPlugin {
   }
 
   private setupSideButton(): void {
+    // Icon registration must not prevent the button from being created.
+    let icon = 'public';
     try {
-      const iconName = 'ngrok-icon';
       if (typeof acode.addIcon === 'function') {
-        acode.addIcon(iconName, `${this.baseUrl}icon.png`);
+        acode.addIcon('ngrok-icon', `${this.baseUrl}icon.png`);
+        icon = 'ngrok-icon';
       }
+    } catch (e) { console.warn('Ngrok: icon registration failed, using fallback', e); }
 
-      const SideButton = acode.require('sideButton') as (options: SideButtonOptions) => SideButton;
+    try {
+      const SideButton = acode.require('sideButton') as ((options: SideButtonOptions) => SideButton) | undefined;
+      if (typeof SideButton !== 'function') throw new Error('sideButton module unavailable');
       this.sideBtn = SideButton({
         text: 'Ngrok',
-        icon: iconName,
+        icon,
         onclick: () => this.showNgrokMenu(),
         backgroundColor: '#4CAF50',
         textColor: '#fff',
       });
       this.sideBtn.show();
-    } catch (e) { console.error('Ngrok: side button failed', e); }
+    } catch (e) {
+      console.error('Ngrok: side button failed, using DOM fallback', e);
+      this.setupSideButtonFallback(icon);
+    }
+  }
+
+  private setupSideButtonFallback(icon: string): void {
+    try {
+      const container = document.querySelector('.side-buttons') || document.querySelector('#root') || document.body;
+      const button = document.createElement('button');
+      button.className = 'side-button';
+      button.style.backgroundColor = '#4CAF50';
+      button.style.color = '#fff';
+      button.innerHTML = `<span class="icon ${icon}"></span><span>Ngrok</span>`;
+      button.onclick = () => this.showNgrokMenu();
+      container.appendChild(button);
+      this.sideBtn = {
+        show: () => container.appendChild(button),
+        hide: () => button.remove(),
+      };
+    } catch (e) { console.error('Ngrok: side button fallback failed', e); }
   }
 
   async showNgrokMenu() {

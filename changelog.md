@@ -1,5 +1,11 @@
 # Changelogs
 
+## [2.0.4] - Side button fix
+
+- Icon registration no longer aborts side button creation; falls back to the built-in `public` icon.
+- Guard missing/empty `baseUrl` and missing `sideButton` module.
+- Add a DOM fallback so the Ngrok button still appears if the sideButton API is unavailable.
+
 ## [2.0.3] - Side button and palette commands
 
 - Added a green "Ngrok" side button that opens the ngrok menu.
