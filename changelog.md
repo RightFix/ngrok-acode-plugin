@@ -1,11 +1,14 @@
 # Changelogs
 
-## [2.0.6] - Restore side button and palette commands
+## [2.0.7] - Restore side button and palette commands
 
-- removed the minimum version in the plugin.json file.
 - Fixed plugin registration to call `setPluginInit` / `setPluginUnmount` on `window.acode` instead of an unassigned module-local `acode`, restoring the Ngrok side button and all command-palette commands.
 - Await plugin initialization inside the registered init callback.
 - Isolate side-button setup and command-registration failures so one cannot suppress the other.
+
+## [2.0.6] - Removed the minVersion
+
+- removed the minimum version in the plugin.json file.
 
 ## [2.0.5] - Side button parity with Tmux
 
