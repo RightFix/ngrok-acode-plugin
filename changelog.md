@@ -1,5 +1,8 @@
 # Changelogs
 
+## [2.0.6] - Removed the minVersion
+- removed the minimum version in the plugin.json file.
+
 ## [2.0.5] - Side button parity with Tmux
 
 - Side button now uses the same simple `acode.require('sideButton')` implementation as the Tmux plugin (no icon registration or DOM fallback).
