@@ -72,7 +72,8 @@ class NgrokPlugin {
 
     // Same order as the Tmux plugin: create the side button before requiring
     // dialogs/terminal, so a missing optional module can never suppress it.
-    this.setupSideButton();
+    try { this.setupSideButton(); }
+    catch (e) { console.error('Ngrok: side button setup failed', e); }
 
     try { alert = acode.require('alert') as AcodeAlert; } catch { /* optional */ }
     try { prompt = acode.require('prompt') as AcodePrompt; } catch { /* optional */ }
@@ -81,7 +82,8 @@ class NgrokPlugin {
     try { terminal = acode.require('terminal') as TerminalModule; } catch { /* optional */ }
     try { toast = acode.require('toast') as ((message: string, duration?: number) => void) | undefined; } catch { toast = undefined; }
 
-    this.registerCommands();
+    try { this.registerCommands(); }
+    catch (e) { console.error('Ngrok: command registration failed', e); }
 
     if (firstInit) {
       await this.autoInstall();
@@ -296,12 +298,13 @@ class NgrokPlugin {
   }
 }
 
-if ((window as Window & { acode?: AcodeModule }).acode) {
+const win = window as Window & { acode?: AcodeModule };
+if (win.acode) {
   const ngrokPlugin = new NgrokPlugin();
-  acode.setPluginInit(plugin.id, async (baseUrl: string, $page: unknown, { cacheFileUrl, cacheFile, firstInit }: { cacheFileUrl: string; cacheFile: unknown; firstInit: boolean }) => {
-    ngrokPlugin.init(baseUrl, firstInit);
+  win.acode.setPluginInit(plugin.id, async (baseUrl, _page, { firstInit }) => {
+    await ngrokPlugin.init(baseUrl, firstInit);
   });
-  acode.setPluginUnmount(plugin.id, () => ngrokPlugin.destroy());
+  win.acode.setPluginUnmount(plugin.id, () => ngrokPlugin.destroy());
 }
 
 export {};
