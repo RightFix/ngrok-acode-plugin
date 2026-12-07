@@ -1,5 +1,12 @@
 # Changelogs
 
+## [2.0.2] - Command API and latest agent
+
+- Resolve the command API once and reuse it for registration and removal, so commands cannot leak on unmount.
+- Register commands via the documented `acode.require('commands')` API with `acode.addCommand` and legacy `editor.commands` fallbacks.
+- "Update Ngrok" now re-downloads the latest stable ARM64 agent instead of relying on `ngrok update` from older binaries (self-update endpoint changed in agent 3.36.0).
+- Verified latest ngrok agent: 3.39.13 (2026-10-22).
+
 ## [2.0.1] - Auto-install on download
 
 - Auto-install on plugin download via `firstInit` flag in `setPluginInit`.
